@@ -10,6 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SheetJS (XLSX) untuk Export ke Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <style>
         body {
             font-family: 'Plus Jakarta Sans', sans-serif;
@@ -255,8 +257,8 @@
                     <p class="text-sm text-slate-500">Kelola data refleksi & integrasi Google Spreadsheet</p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <button onclick="exportToCSV()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition flex items-center gap-2">
-                        <i class="fa-solid fa-file-excel"></i> Export CSV
+                    <button onclick="exportToExcel()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel"></i> Export Excel
                     </button>
                     <button onclick="logoutAdmin()" class="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-sm font-semibold transition flex items-center gap-2">
                         <i class="fa-solid fa-right-from-bracket"></i> Keluar
@@ -568,43 +570,62 @@
                     <td class="p-3.5 whitespace-nowrap">
                         <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">${escapeHtml(row.kelas)}</span>
                     </td>
-                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed">${escapeHtml(row.q1)}</td>
-                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed">${escapeHtml(row.q2)}</td>
-                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed">${escapeHtml(row.q3)}</td>
-                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed">${escapeHtml(row.q4)}</td>
+                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(row.q1)}</td>
+                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(row.q2)}</td>
+                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(row.q3)}</td>
+                    <td class="p-3.5 text-slate-600 text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(row.q4)}</td>
                 </tr>
             `).join('');
         }
 
-        function escapeHtml(str) {
-            if (!str) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
+        // Helper untuk mencegah XSS
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
         }
 
-        // Export CSV
-        function exportToCSV() {
+        // Export ke Excel (.xlsx) menggunakan SheetJS
+        function exportToExcel() {
             const data = getLocalData();
             if (data.length === 0) {
                 showToast('Tidak ada data untuk diexport.', true);
                 return;
             }
-            const headers = ['Waktu', 'Nama Ananda', 'Kelas', 'Ibadah & Karakter', 'Materi Favorit', 'Tantangan', 'Target & Komitmen'];
-            const rows = data.map(d => [
-                d.timestamp, d.nama, d.kelas, d.q1, d.q2, d.q3, d.q4
-            ].map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(','));
 
-            const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
-            const link = document.createElement('a');
-            link.setAttribute('href', encodeURI(csvContent));
-            link.setAttribute('download', 'Refleksi_Pembelajaran_SBA03_2026.csv');
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            showToast('File CSV berhasil diunduh!');
+            // Format data sesuai kolom yang rapi untuk Excel
+            const rows = data.map(d => ({
+                'Waktu Pengisian': d.timestamp || '',
+                'Nama Ananda': d.nama || '',
+                'Kelas': d.kelas || '',
+                'Perkembangan Ibadah & Karakter': d.q1 || '',
+                'Materi / Kegiatan Paling Bersemangat': d.q2 || '',
+                'Tantangan Terbesar': d.q3 || '',
+                'Target & Komitmen Semester Berikutnya': d.q4 || ''
+            }));
+
+            // Buat worksheet dan atur lebar kolom
+            const worksheet = XLSX.utils.json_to_sheet(rows);
+            worksheet['!cols'] = [
+                { wch: 20 }, // Waktu Pengisian
+                { wch: 25 }, // Nama Ananda
+                { wch: 10 }, // Kelas
+                { wch: 40 }, // Ibadah & Karakter
+                { wch: 40 }, // Materi Favorit
+                { wch: 40 }, // Tantangan
+                { wch: 40 }  // Target & Komitmen
+            ];
+
+            // Buat workbook dan unduh file .xlsx
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, 'Refleksi Pembelajaran');
+            XLSX.writeFile(workbook, 'Refleksi_Pembelajaran_SBA03_2026.xlsx');
+
+            showToast('File Excel (.xlsx) berhasil diunduh!');
         }
 
         function clearLocalData() {
